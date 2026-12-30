@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test",
     "ask": "node src/index.js ask",
-    "doctor": "node src/index.js doctor"
+    "doctor": "node src/index.js doctor",
+    "workbench": "node src/workbench/cli.js"
   },
   "license": "MIT"
 }

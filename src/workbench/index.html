@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Codex Bilibili Workbench</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; }
+    body { max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1e293b; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    form { display: flex; gap: .5rem; margin: 1.5rem 0; }
+    input { flex: 1; padding: .65rem; border: 1px solid #cbd5e1; border-radius: .4rem; }
+    button { padding: .65rem 1rem; border: 0; border-radius: .4rem; background: #2563eb; color: white; cursor: pointer; }
+    .status { color: #475569; font-size: .9rem; }
+    .card { border: 1px solid #e2e8f0; border-radius: .6rem; padding: 1rem; margin: .75rem 0; }
+    .muted { color: #64748b; }
+    pre { white-space: pre-wrap; background: #f8fafc; padding: .75rem; border-radius: .4rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Codex Bilibili Workbench</h1><p class="muted">M1 只读工作台</p></div>
+    <div class="status" id="status">检查中…</div>
+  </header>
+  <form id="search-form">
+    <input id="query" placeholder="搜索视频关键词" autocomplete="off" />
+    <button type="submit">搜索</button>
+  </form>
+  <section id="results"><p class="muted">输入关键词开始搜索。</p></section>
+  <script>
+    const status = document.querySelector('#status')
+    const results = document.querySelector('#results')
+    fetch('/api/health').then(r => r.json()).then(data => { status.textContent = data.ok ? '只读模式' : '不可用' })
+    document.querySelector('#search-form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const q = document.querySelector('#query').value
+      const response = await fetch('/api/videos/search?q=' + encodeURIComponent(q))
+      const data = await response.json()
+      results.innerHTML = ''
+      for (const video of data.items ?? []) {
+        const card = document.createElement('article')
+        card.className = 'card'
+        card.innerHTML = '<strong></strong><p class="muted"></p><button>查看字幕和评论</button><pre hidden></pre>'
+        card.querySelector('strong').textContent = video.title
+        card.querySelector('p').textContent = video.bvid + ' · ' + (video.author?.name ?? '')
+        card.querySelector('button').addEventListener('click', async () => {
+          const [subtitle, comments] = await Promise.all([
+            fetch('/api/videos/' + encodeURIComponent(video.bvid) + '/subtitle').then(r => r.json()),
+            fetch('/api/videos/' + encodeURIComponent(video.bvid) + '/comments').then(r => r.json()),
+          ])
+          const pre = card.querySelector('pre')
+          pre.hidden = false
+          pre.textContent = JSON.stringify({ subtitle, comments }, null, 2)
+        })
+        results.appendChild(card)
+      }
+      if (!data.items?.length) results.innerHTML = '<p class="muted">没有找到结果。</p>'
+    })
+  </script>
+</body>
+</html>
