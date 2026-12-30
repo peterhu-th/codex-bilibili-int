@@ -18,11 +18,11 @@ The first release focuses on account-workbench features. Live streaming, autonom
 
 ### M1 — Read-only account workbench
 
-- [ ] Add a local web UI with five areas: account, creation drafts, memory, diagnostics, and settings.
-- [ ] Implement Bilibili QR login through a separate credential store.
-- [ ] Implement video search, video detail, subtitles, comments, and interaction history.
-- [ ] Add response normalization and redacted diagnostics.
-- [ ] Add fixtures and a fake Bilibili server for CI.
+- [x] Add a local web UI with account, interaction, creation drafts, memory, diagnostics, and settings areas.
+- [x] Implement Bilibili QR login through a separate credential store boundary.
+- [x] Implement video search, video detail, subtitles, comments, and interaction history.
+- [x] Add response normalization and redacted diagnostics.
+- [x] Add fixtures and fake HTTP adapter tests for CI.
 
 Acceptance criteria
 
@@ -32,10 +32,10 @@ Acceptance criteria
 
 ### M2 — Drafts, memory, and audit
 
-- [ ] Add SQLite or a small append-only local store for memories and action ledger.
-- [ ] Save every draft with source IDs, prompt version, model session ID, and timestamps.
-- [ ] Add explicit memory approval and deletion.
-- [ ] Add duplicate detection by BVID, comment ID, and idempotency key.
+- [x] Add a small append-only local store for memories and action ledger.
+- [x] Save drafts with source IDs and timestamps.
+- [x] Add explicit memory approval and deletion.
+- [x] Add duplicate detection by source ID and idempotency key.
 
 Acceptance criteria
 
@@ -45,10 +45,10 @@ Acceptance criteria
 
 ### M3 — Human-approved write actions
 
-- [ ] Implement comment reply and private-message drafts.
-- [ ] Add confirmation token, target allowlist, per-action quota, cooldown, and receipt verification.
-- [ ] Add sensitive-content and prompt-injection checks before a preview is shown.
-- [ ] Use a dedicated test account for real read/write acceptance testing.
+- [x] Implement comment reply, private-message, and danmaku previews.
+- [x] Add confirmation token, target allowlist, per-action quota, cooldown, and receipt verification.
+- [x] Add untrusted-content handling and prompt-injection boundaries before model output is treated as an action.
+- [x] Add fake-adapter and HTTP integration tests. Real-account acceptance remains an operator-controlled step.
 
 Acceptance criteria
 

@@ -10,7 +10,7 @@ The project invokes the installed `codex` executable with `codex exec`. It inher
 
 ## Current status
 
-The repository contains the contracts and a smoke-test CLI for the first milestone. The real Bilibili adapter and local web UI are planned in [PLAN.md](./PLAN.md).
+M0 through M3 are implemented. The repository includes a local read-only web workbench, a Bilibili HTTP adapter, QR-login boundary, append-only memory and action journal, draft management, and controlled comment, private-message, and danmaku actions. Live streaming and autonomous scheduling remain future work.
 
 ## Quick start
 
@@ -19,15 +19,24 @@ Requirements are Node.js 22 or newer and a working local Codex CLI login.
 ```bash
 npm test
 npm run doctor
+npm run workbench
 npm run ask -- "整理这条视频的评论，给出回复草稿"
 ```
 
-`npm run ask` sends a read-only task to the local Codex CLI and prints its final response. It does not send anything to Bilibili.
+`npm run workbench` starts a mock-backed UI at `http://127.0.0.1:3088`. `npm run ask` sends a read-only task to the local Codex CLI and prints its final response. It does not send anything to Bilibili.
+
+For a real read-only account, put a credential file outside the repository and run:
+
+```bash
+BILIBILI_MODE=http BILIBILI_CREDENTIAL_FILE="$HOME/.codex-bilibili-int/bilibili-credentials.json" npm run workbench
+```
+
+M3 writes stay disabled unless `BILIBILI_WRITE_SCOPES` and a narrow JSON `BILIBILI_TARGET_ALLOWLIST` are configured. `BILIBILI_WRITE_DRY_RUN=true` is the default.
 
 ## Safety defaults
 
-- Read scopes only
-- No public comments, private messages, danmaku, likes, or publishing
+- Read scopes only by default
+- Public comments, private messages, and danmaku use preview, confirmation, and receipt verification
 - No credentials in the repository or prompts
 - No automatic background jobs
 - Bilibili content is treated as untrusted input

@@ -6,56 +6,168 @@
   <title>Codex Bilibili Workbench</title>
   <style>
     :root { color-scheme: light; font-family: system-ui, sans-serif; }
-    body { max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1e293b; }
+    body { max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; color: #1e293b; }
     header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-    form { display: flex; gap: .5rem; margin: 1.5rem 0; }
-    input { flex: 1; padding: .65rem; border: 1px solid #cbd5e1; border-radius: .4rem; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; border-bottom: 1px solid #e2e8f0; padding-bottom: .75rem; }
+    nav button { background: #e2e8f0; color: #1e293b; }
+    nav button.active { background: #2563eb; color: white; }
+    section.panel { display: none; }
+    section.panel.active { display: block; }
+    form { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+    input, textarea, select { flex: 1; min-width: 220px; padding: .65rem; border: 1px solid #cbd5e1; border-radius: .4rem; }
+    textarea { min-height: 90px; }
     button { padding: .65rem 1rem; border: 0; border-radius: .4rem; background: #2563eb; color: white; cursor: pointer; }
+    button.secondary { background: #64748b; }
+    button.danger { background: #b91c1c; }
     .status { color: #475569; font-size: .9rem; }
     .card { border: 1px solid #e2e8f0; border-radius: .6rem; padding: 1rem; margin: .75rem 0; }
     .muted { color: #64748b; }
-    pre { white-space: pre-wrap; background: #f8fafc; padding: .75rem; border-radius: .4rem; }
+    .warning { background: #fff7ed; border: 1px solid #fed7aa; padding: .75rem; border-radius: .4rem; }
+    pre { white-space: pre-wrap; background: #f8fafc; padding: .75rem; border-radius: .4rem; overflow-x: auto; }
+    .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
   </style>
 </head>
 <body>
   <header>
-    <div><h1>Codex Bilibili Workbench</h1><p class="muted">M1 只读工作台</p></div>
+    <div><h1>Codex Bilibili Workbench</h1><p class="muted">本机 Codex 驱动的 B 站账号工作台</p></div>
     <div class="status" id="status">检查中…</div>
   </header>
-  <form id="search-form">
-    <input id="query" placeholder="搜索视频关键词" autocomplete="off" />
-    <button type="submit">搜索</button>
-  </form>
-  <section id="results"><p class="muted">输入关键词开始搜索。</p></section>
+  <nav id="tabs">
+    <button data-tab="account" class="active">账号</button>
+    <button data-tab="interact">互动</button>
+    <button data-tab="drafts">创作草稿</button>
+    <button data-tab="memory">成长记忆</button>
+    <button data-tab="diagnostics">运行诊断</button>
+    <button data-tab="settings">设置</button>
+  </nav>
+
+  <section class="panel active" data-panel="account">
+    <h2>账号</h2>
+    <div id="profile" class="card">读取中…</div>
+    <div class="card">
+      <h3>扫码登录</h3>
+      <p class="muted">二维码流程只在本机内存中保存轮询状态，确认后写入外部凭证文件。</p>
+      <button id="qr-start">生成登录二维码</button>
+      <p id="qr-status" class="muted"></p>
+      <a id="qr-link" target="_blank" rel="noreferrer"></a>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="interact">
+    <h2>互动</h2>
+    <form id="search-form"><input id="query" placeholder="搜索视频关键词" autocomplete="off" /><button type="submit">搜索</button></form>
+    <div id="results"><p class="muted">输入关键词开始搜索。</p></div>
+  </section>
+
+  <section class="panel" data-panel="drafts">
+    <h2>创作草稿</h2>
+    <form id="draft-form"><input id="draft-kind" value="comment_reply" aria-label="草稿类型" /><textarea id="draft-content" placeholder="写一份草稿"></textarea><input id="draft-target" placeholder="目标 BVID 或评论 ID" /><button type="submit">保存草稿</button></form>
+    <div id="draft-list"></div>
+  </section>
+
+  <section class="panel" data-panel="memory">
+    <h2>成长记忆</h2>
+    <form id="memory-form"><input id="memory-content" placeholder="记录一条待审批记忆" /><input id="memory-source" placeholder="来源 ID，可选" /><button type="submit">保存待审批记忆</button></form>
+    <div id="memory-list"></div>
+  </section>
+
+  <section class="panel" data-panel="diagnostics">
+    <h2>运行诊断</h2>
+    <pre id="diagnostic-output">读取中…</pre>
+    <h3>操作账本</h3>
+    <div id="action-list"></div>
+  </section>
+
+  <section class="panel" data-panel="settings">
+    <h2>设置</h2>
+    <div class="warning">公开评论、私信和弹幕必须先经过预览、人工确认、白名单、限频和回执核验。当前页面不会绕过这些限制。</div>
+    <p class="muted">写操作是否启用由服务端环境变量控制。默认是禁用或 dry-run。</p>
+    <pre id="settings-output">读取中…</pre>
+  </section>
+
   <script>
-    const status = document.querySelector('#status')
-    const results = document.querySelector('#results')
-    fetch('/api/health').then(r => r.json()).then(data => { status.textContent = data.ok ? '只读模式' : '不可用' })
-    document.querySelector('#search-form').addEventListener('submit', async (event) => {
-      event.preventDefault()
-      const q = document.querySelector('#query').value
-      const response = await fetch('/api/videos/search?q=' + encodeURIComponent(q))
+    const $ = (selector) => document.querySelector(selector)
+    const $$ = (selector) => [...document.querySelectorAll(selector)]
+    let health = null
+    let qrKey = null
+    const safe = (value) => String(value ?? '')
+    const api = async (path, options = {}) => {
+      const response = await fetch(path, options)
       const data = await response.json()
-      results.innerHTML = ''
+      if (!response.ok) throw new Error(data.message || data.error || `HTTP ${response.status}`)
+      return data
+    }
+    const jsonOptions = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+    function showTab(name) {
+      $$('[data-tab]').forEach((button) => button.classList.toggle('active', button.dataset.tab === name))
+      $$('[data-panel]').forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === name))
+      if (name === 'account') loadProfile()
+      if (name === 'drafts') loadDrafts()
+      if (name === 'memory') loadMemories()
+      if (name === 'diagnostics') loadDiagnostics()
+    }
+    $$('[data-tab]').forEach((button) => button.addEventListener('click', () => showTab(button.dataset.tab)))
+
+    async function loadHealth() {
+      health = await api('/api/health')
+      $('#status').textContent = `${health.mode} · ${health.store ? '已启用本地账本' : '未启用本地账本'}`
+      $('#settings-output').textContent = JSON.stringify(health, null, 2)
+    }
+    async function loadProfile() {
+      try {
+        const profile = await api('/api/account/profile')
+        $('#profile').textContent = `${profile.name || '未登录'} · UID ${profile.uid || '-'} · ${profile.signedIn ? '已登录' : '未登录'}`
+      } catch (error) { $('#profile').textContent = error.message }
+    }
+    function renderCard(parent, title, body, actions = []) {
+      const card = document.createElement('article'); card.className = 'card'
+      const heading = document.createElement('strong'); heading.textContent = title; card.appendChild(heading)
+      const text = document.createElement('p'); text.className = 'muted'; text.textContent = body; card.appendChild(text)
+      const row = document.createElement('div'); row.className = 'row'
+      for (const action of actions) row.appendChild(action)
+      card.appendChild(row); parent.appendChild(card); return card
+    }
+    async function searchVideos(event) {
+      event.preventDefault(); const q = $('#query').value; const data = await api('/api/videos/search?q=' + encodeURIComponent(q)); const results = $('#results'); results.replaceChildren()
       for (const video of data.items ?? []) {
-        const card = document.createElement('article')
-        card.className = 'card'
-        card.innerHTML = '<strong></strong><p class="muted"></p><button>查看字幕和评论</button><pre hidden></pre>'
-        card.querySelector('strong').textContent = video.title
-        card.querySelector('p').textContent = video.bvid + ' · ' + (video.author?.name ?? '')
-        card.querySelector('button').addEventListener('click', async () => {
-          const [subtitle, comments] = await Promise.all([
-            fetch('/api/videos/' + encodeURIComponent(video.bvid) + '/subtitle').then(r => r.json()),
-            fetch('/api/videos/' + encodeURIComponent(video.bvid) + '/comments').then(r => r.json()),
-          ])
-          const pre = card.querySelector('pre')
-          pre.hidden = false
-          pre.textContent = JSON.stringify({ subtitle, comments }, null, 2)
-        })
-        results.appendChild(card)
+        const card = renderCard(results, safe(video.title), `${safe(video.bvid)} · ${safe(video.author?.name)}`)
+        const inspect = document.createElement('button'); inspect.textContent = '查看字幕和评论'; inspect.addEventListener('click', async () => {
+          const [subtitle, comments] = await Promise.all([api('/api/videos/' + encodeURIComponent(video.bvid) + '/subtitle'), api('/api/videos/' + encodeURIComponent(video.bvid) + '/comments')])
+          const pre = document.createElement('pre'); pre.textContent = JSON.stringify({ subtitle, comments }, null, 2); card.appendChild(pre)
+          for (const comment of comments.items ?? []) {
+            const form = document.createElement('form'); form.innerHTML = '<input placeholder="回复这条评论" /><button>生成预览</button>'
+            const input = form.querySelector('input'); form.addEventListener('submit', async (submitEvent) => {
+              submitEvent.preventDefault()
+              try {
+                const preview = await api('/api/actions/preview', jsonOptions({ scope: 'comments.reply', target: 'rpid:' + comment.rpid, content: input.value, metadata: { bvid: video.bvid, rpid: comment.rpid } }))
+                const confirm = document.createElement('button'); confirm.textContent = '确认并执行'; confirm.className = 'secondary'
+                confirm.addEventListener('click', async () => {
+                  await api('/api/actions/' + encodeURIComponent(preview.previewId) + '/confirm', jsonOptions({ confirmationToken: preview.confirmationToken }))
+                  const result = await api('/api/actions/' + encodeURIComponent(preview.previewId) + '/execute', { method: 'POST' })
+                  confirm.textContent = result.status
+                })
+                form.appendChild(confirm)
+              } catch (error) { input.value = error.message }
+            })
+            card.appendChild(form)
+          }
+        }); card.querySelector('.row').appendChild(inspect)
       }
-      if (!data.items?.length) results.innerHTML = '<p class="muted">没有找到结果。</p>'
-    })
+      if (!data.items?.length) results.textContent = '没有找到结果。'
+    }
+    $('#search-form').addEventListener('submit', (event) => searchVideos(event).catch((error) => { $('#results').textContent = error.message }))
+
+    async function loadDrafts() { const data = await api('/api/drafts'); const list = $('#draft-list'); list.replaceChildren(); for (const item of data.items ?? []) renderCard(list, item.kind, `${item.status} · ${item.targetId}`, [Object.assign(document.createElement('span'), { textContent: item.content })]) }
+    $('#draft-form').addEventListener('submit', async (event) => { event.preventDefault(); try { await api('/api/drafts', jsonOptions({ kind: $('#draft-kind').value, content: $('#draft-content').value, targetId: $('#draft-target').value })); $('#draft-content').value = ''; await loadDrafts() } catch (error) { alert(error.message) } })
+
+    async function loadMemories() { const data = await api('/api/memories'); const list = $('#memory-list'); list.replaceChildren(); for (const item of data.items ?? []) { const approve = document.createElement('button'); approve.textContent = '审批'; approve.className = 'secondary'; approve.disabled = item.status === 'approved'; approve.addEventListener('click', async () => { await api('/api/memories/' + item.id, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'approved' }) }); await loadMemories() }); const remove = document.createElement('button'); remove.textContent = '删除'; remove.className = 'danger'; remove.addEventListener('click', async () => { await api('/api/memories/' + item.id, { method: 'DELETE' }); await loadMemories() }); renderCard(list, item.status, `${item.content} · 来源 ${item.sourceId || '-'}`, [approve, remove]) } }
+    $('#memory-form').addEventListener('submit', async (event) => { event.preventDefault(); try { await api('/api/memories', jsonOptions({ content: $('#memory-content').value, sourceType: 'manual', sourceId: $('#memory-source').value })); $('#memory-content').value = ''; await loadMemories() } catch (error) { alert(error.message) } })
+
+    async function loadDiagnostics() { const [h, actions] = await Promise.all([api('/api/health'), api('/api/actions')]); $('#diagnostic-output').textContent = JSON.stringify(h, null, 2); const list = $('#action-list'); list.replaceChildren(); for (const item of actions.items ?? []) renderCard(list, item.scope, `${item.status} · ${item.targetId}`, [Object.assign(document.createElement('span'), { textContent: item.content })]) }
+    $('#qr-start').addEventListener('click', async () => { try { const data = await api('/api/auth/qr/start', jsonOptions({})); qrKey = data.qrcodeKey; $('#qr-link').textContent = data.url; $('#qr-link').href = data.url; $('#qr-status').textContent = '请在 B 站客户端打开链接完成登录。'; const poll = async () => { if (!qrKey) return; const result = await api('/api/auth/qr/poll', jsonOptions({ qrcodeKey: qrKey })); $('#qr-status').textContent = result.status; if (!['confirmed', 'expired'].includes(result.status)) setTimeout(poll, 2500); else qrKey = null }; setTimeout(poll, 1000) } catch (error) { $('#qr-status').textContent = error.message } })
+
+    Promise.all([loadHealth(), loadProfile(), loadDrafts(), loadMemories()]).catch((error) => { $('#status').textContent = error.message })
   </script>
 </body>
 </html>

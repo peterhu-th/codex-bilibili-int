@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { WriteGateError } from '../core/write-gate.js'
+import { credentialCookie, saveBilibiliCredentials } from '../bilibili/credentials.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const indexFile = join(here, 'index.html')
@@ -32,7 +33,7 @@ async function readJsonBody(req, maxBytes = 64 * 1024) {
 
 function writeErrorStatus(error) {
   if (error?.code === 'preview_not_found') return 404
-  if (['scope_disabled', 'target_not_allowlisted'].includes(error?.code)) return 403
+  if (['scope_disabled', 'target_not_allowlisted', 'write_actions_disabled'].includes(error?.code)) return 403
   if (error?.code === 'rate_limited') return 429
   if (['confirmation_required', 'invalid_state'].includes(error?.code)) return 409
   if (error?.code === 'receipt_unverified') return 502
@@ -48,7 +49,26 @@ function bvidFrom(pathname, suffix) {
   return value && /^[A-Za-z0-9_-]+$/.test(value) ? decodeURIComponent(value) : null
 }
 
-export function createWorkbenchServer({ adapter, writeGate = null }) {
+function idFrom(pathname, prefix) {
+  if (!pathname.startsWith(prefix)) return null
+  const value = pathname.slice(prefix.length).split('/')[0]
+  return value && /^[A-Za-z0-9_-]+$/.test(value) ? decodeURIComponent(value) : null
+}
+
+function requireStore(store) {
+  if (!store) {
+    const error = new Error('workbench store is not configured')
+    error.code = 'store_not_configured'
+    throw error
+  }
+  return store
+}
+
+async function updateLedger(store, id, values) {
+  if (store && id) await store.updateAction(id, values)
+}
+
+export function createWorkbenchServer({ adapter, writeGate = null, store = null, qrLogin = null, credentialFile = '' }) {
   if (!adapter) throw new TypeError('adapter is required')
   return createServer(async (req, res) => {
     try {
@@ -58,12 +78,40 @@ export function createWorkbenchServer({ adapter, writeGate = null }) {
         return res.end(await readFile(indexFile, 'utf8'))
       }
       if (req.method === 'GET' && url.pathname === '/api/health') {
-        return sendJson(res, 200, { ok: true, mode: writeGate ? (writeGate.dryRun ? 'dry-run' : 'controlled-write') : 'read-only', writeActions: writeGate ? 'preview-confirm-execute' : 'disabled' })
+        return sendJson(res, 200, {
+          ok: true,
+          mode: writeGate ? (writeGate.dryRun ? 'dry-run' : 'controlled-write') : 'read-only',
+          writeActions: writeGate ? 'preview-confirm-execute' : 'disabled',
+          store: Boolean(store),
+          qrLogin: Boolean(qrLogin),
+        })
       }
+
+      if (req.method === 'POST' && url.pathname === '/api/auth/qr/start') {
+        if (!qrLogin) return sendJson(res, 501, { error: 'qr_login_unavailable' })
+        return sendJson(res, 200, await qrLogin.start())
+      }
+      if (req.method === 'POST' && url.pathname === '/api/auth/qr/poll') {
+        if (!qrLogin) return sendJson(res, 501, { error: 'qr_login_unavailable' })
+        const body = await readJsonBody(req)
+        const result = await qrLogin.poll(body.qrcodeKey)
+        if (result.status === 'confirmed') {
+          if (credentialFile) await saveBilibiliCredentials(credentialFile, result.credentials)
+          if ('cookie' in adapter) adapter.cookie = credentialCookie(result.credentials)
+        }
+        return sendJson(res, 200, { status: result.status, saved: result.status === 'confirmed' && Boolean(credentialFile) })
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/actions/preview') {
         if (!writeGate) return sendJson(res, 403, { error: 'write_actions_disabled' })
         const body = await readJsonBody(req)
-        return sendJson(res, 201, writeGate.createPreview(body))
+        const preview = writeGate.createPreview(body)
+        if (store) await store.recordAction({
+          id: preview.previewId, kind: preview.scope, scope: preview.scope, targetId: preview.target,
+          content: preview.content, sourceRefs: body.sourceRefs ?? [], idempotencyKey: preview.idempotencyKey,
+          status: 'proposed',
+        })
+        return sendJson(res, 201, preview)
       }
       const actionMatch = url.pathname.match(/^\/api\/actions\/([^/]+)(?:\/(confirm|execute))?$/)
       if (actionMatch && req.method === 'GET') {
@@ -75,11 +123,50 @@ export function createWorkbenchServer({ adapter, writeGate = null }) {
         const previewId = decodeURIComponent(actionMatch[1])
         if (actionMatch[2] === 'confirm') {
           const body = await readJsonBody(req)
-          return sendJson(res, 200, writeGate.confirm({ previewId, confirmationToken: body.confirmationToken }))
+          const result = writeGate.confirm({ previewId, confirmationToken: body.confirmationToken })
+          await updateLedger(store, previewId, { status: 'confirmed' })
+          return sendJson(res, 200, result)
         }
-        if (actionMatch[2] === 'execute') return sendJson(res, 200, await writeGate.execute({ previewId }))
+        if (actionMatch[2] === 'execute') {
+          try {
+            const result = await writeGate.execute({ previewId })
+            await updateLedger(store, previewId, { status: result.status === 'simulated' ? 'simulated' : 'verified', receipt: result.receipt })
+            return sendJson(res, 200, result)
+          } catch (error) {
+            await updateLedger(store, previewId, { status: error.code === 'receipt_unverified' ? 'ambiguous' : 'failed', error: error.message, receipt: error.details?.receipt })
+            throw error
+          }
+        }
         return sendJson(res, 405, { error: 'method_not_allowed' })
       }
+
+      if (url.pathname === '/api/memories') {
+        const workbenchStore = requireStore(store)
+        if (req.method === 'GET') return sendJson(res, 200, { items: workbenchStore.listMemories({ status: url.searchParams.get('status') ?? undefined, query: url.searchParams.get('q') ?? undefined }) })
+        if (req.method === 'POST') return sendJson(res, 201, await workbenchStore.addMemory(await readJsonBody(req)))
+      }
+      const memoryId = idFrom(url.pathname, '/api/memories/')
+      if (memoryId && /^\/api\/memories\/[^/]+$/.test(url.pathname)) {
+        const workbenchStore = requireStore(store)
+        if (req.method === 'GET') return sendJson(res, 200, workbenchStore.getMemory(memoryId) ?? { error: 'not_found' })
+        if (req.method === 'PATCH') return sendJson(res, 200, await workbenchStore.updateMemory(memoryId, await readJsonBody(req)))
+        if (req.method === 'DELETE') return sendJson(res, 200, await workbenchStore.deleteMemory(memoryId))
+      }
+      if (url.pathname === '/api/drafts') {
+        const workbenchStore = requireStore(store)
+        if (req.method === 'GET') return sendJson(res, 200, { items: workbenchStore.listDrafts({ status: url.searchParams.get('status') ?? undefined, kind: url.searchParams.get('kind') ?? undefined }) })
+        if (req.method === 'POST') return sendJson(res, 201, await workbenchStore.createDraft(await readJsonBody(req)))
+      }
+      const draftId = idFrom(url.pathname, '/api/drafts/')
+      if (draftId && /^\/api\/drafts\/[^/]+$/.test(url.pathname)) {
+        const workbenchStore = requireStore(store)
+        if (req.method === 'GET') return sendJson(res, 200, workbenchStore.getDraft(draftId) ?? { error: 'not_found' })
+        if (req.method === 'PATCH') return sendJson(res, 200, await workbenchStore.updateDraft(draftId, await readJsonBody(req)))
+      }
+      if (url.pathname === '/api/actions' && req.method === 'GET') {
+        return sendJson(res, 200, { items: requireStore(store).listActions({ status: url.searchParams.get('status') ?? undefined, scope: url.searchParams.get('scope') ?? undefined }) })
+      }
+
       if (req.method !== 'GET') {
         return sendJson(res, 405, { error: 'method_not_allowed', message: '工作台只提供已配置的接口。' })
       }
@@ -108,7 +195,7 @@ export function createWorkbenchServer({ adapter, writeGate = null }) {
       }
       return sendJson(res, 404, { error: 'not_found' })
     } catch (error) {
-      if (error instanceof WriteGateError || ['body_too_large', 'invalid_json'].includes(error?.code)) {
+      if (error instanceof WriteGateError || ['body_too_large', 'invalid_json', 'store_not_configured'].includes(error?.code)) {
         return sendJson(res, writeErrorStatus(error), { error: error.code, message: error.message, details: error.details })
       }
       return sendJson(res, 500, { error: 'internal_error', message: error.message })
@@ -116,8 +203,9 @@ export function createWorkbenchServer({ adapter, writeGate = null }) {
   })
 }
 
-export async function startWorkbench({ adapter, writeGate = null, host = '127.0.0.1', port = 3088 }) {
-  const server = createWorkbenchServer({ adapter, writeGate })
+export async function startWorkbench(options) {
+  const { host = '127.0.0.1', port = 3088 } = options
+  const server = createWorkbenchServer(options)
   await new Promise((resolve) => server.listen(port, host, resolve))
   const address = server.address()
   const actualPort = typeof address === 'object' && address ? address.port : port

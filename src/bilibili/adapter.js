@@ -149,8 +149,76 @@ export class BilibiliHttpAdapter extends BilibiliAdapter {
   async getInteractionHistory() {
     return { items: [], limit: 0, source: 'not_available_from_http_adapter' }
   }
+
+  async replyComment({ target, content, metadata = {} } = {}) {
+    const data = await this.requestForm('/x/v2/reply/add', {
+      oid: metadata.oid,
+      type: metadata.type ?? 1,
+      message: content,
+      root: metadata.root ?? 0,
+      parent: metadata.parent ?? 0,
+    })
+    const receiptId = data?.rpid ?? data?.reply?.rpid ?? data?.id
+    return { ok: Boolean(receiptId), action: 'comments.reply', target, receiptId: receiptId ? String(receiptId) : '' }
+  }
+
+  async sendPrivateMessage({ target, content, metadata = {} } = {}) {
+    const data = await this.requestForm('/x/msg/send', {
+      msg_type: metadata.msgType ?? 1,
+      receiver_id: metadata.receiverId ?? target,
+      content,
+    })
+    const receiptId = data?.msg_key ?? data?.msg_id ?? data?.id
+    return { ok: Boolean(receiptId), action: 'dm.send', target, receiptId: receiptId ? String(receiptId) : '' }
+  }
+
+  async sendDanmaku({ target, content, metadata = {} } = {}) {
+    const data = await this.requestForm('/x/v2/dm/post', {
+      aid: metadata.aid,
+      bvid: metadata.bvid,
+      cid: metadata.cid,
+      msg: content,
+      oid: metadata.oid ?? metadata.cid,
+      type: metadata.type ?? 1,
+      pool: metadata.pool ?? 1,
+      mode: metadata.mode ?? 1,
+      fontsize: metadata.fontsize ?? 25,
+      color: metadata.color ?? 16_777_215,
+      progress: metadata.progress ?? 0,
+      rnd: metadata.rnd ?? Math.floor(Date.now() / 1000),
+    })
+    const receiptId = data?.dmid_str ?? data?.dmid ?? data?.id
+    return { ok: Boolean(receiptId), action: 'danmaku.send', target, receiptId: receiptId ? String(receiptId) : '' }
+  }
+
+  async requestForm(path, fields = {}) {
+    const csrf = csrfFromCookie(this.cookie)
+    if (!csrf) throw new Error('Bilibili write request requires bili_jct in the credential cookie')
+    const body = new URLSearchParams()
+    for (const [key, value] of Object.entries({ ...fields, csrf, csrf_token: csrf })) {
+      if (value !== undefined && value !== null && value !== '') body.set(key, String(value))
+    }
+    const url = new URL(`${this.baseUrl}${path}`)
+    const headers = {
+      accept: 'application/json',
+      'content-type': 'application/x-www-form-urlencoded',
+      referer: 'https://www.bilibili.com/',
+      'user-agent': 'codex-bilibili-int/0.1',
+      cookie: this.cookie,
+    }
+    const response = await this.fetchImpl(url, { method: 'POST', headers, body: body.toString() })
+    if (!response.ok) throw new Error(`Bilibili HTTP ${response.status}`)
+    const payload = await response.json()
+    if (payload.code && payload.code !== 0) throw new Error(`Bilibili API ${payload.code}: ${payload.message ?? 'request failed'}`)
+    return payload.data ?? {}
+  }
 }
 
 function stripHtml(value) {
   return String(value).replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim()
+}
+
+function csrfFromCookie(cookie) {
+  const match = String(cookie).match(/(?:^|;\s*)bili_jct=([^;]+)/)
+  return match ? decodeURIComponent(match[1]) : ''
 }

@@ -12,7 +12,10 @@ async function withServer(callback) {
 test('workbench serves health and read-only search/detail endpoints', async () => {
   await withServer(async (base) => {
     const health = await fetch(`${base}/api/health`).then((res) => res.json())
-    assert.deepEqual(health, { ok: true, mode: 'read-only', writeActions: 'disabled' })
+    assert.equal(health.ok, true)
+    assert.equal(health.mode, 'read-only')
+    assert.equal(health.writeActions, 'disabled')
+    assert.equal(health.store, false)
     const search = await fetch(`${base}/api/videos/search?q=安全`).then((res) => res.json())
     assert.equal(search.items[0].bvid, 'BV1DEMO002')
     const detail = await fetch(`${base}/api/videos/BV1DEMO001`).then((res) => res.json())

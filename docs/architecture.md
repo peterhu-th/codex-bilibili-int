@@ -13,8 +13,8 @@ Workbench application
   - account context
   - task orchestration
   - policy gate
-  - action ledger
-  - memory store
+  - append-only memory and action journal
+  - local HTTP UI and JSON API
       |
 Codex CLI adapter
   - spawn local `codex exec`
@@ -30,6 +30,8 @@ Bilibili adapter
 Bilibili
 ```
 
+The current local store is an append-only JSONL journal replayed into memory on startup. It stores approved memories, drafts, action proposals, receipts, and source claims. Credentials use a separate file and are never written to the journal.
+
 The Codex adapter is deliberately a subprocess boundary. It inherits the local Codex installation's login and quota. It does not use an OpenAI-compatible endpoint or a model API key.
 
 ## Workbench areas
@@ -44,6 +46,8 @@ The Codex adapter is deliberately a subprocess boundary. It inherits the local C
    Show Codex CLI health, Bilibili login state, adapter health, queue state, and recent action receipts.
 5. **设置与权限**
    Configure persona, scopes, rate limits, allowed accounts, schedules, and retention.
+
+The M3 write API uses three explicit routes. A client first creates a preview, then confirms with the one-time token, then executes. Each action is also recorded in the journal with proposed, confirmed, simulated, verified, failed, or ambiguous state.
 
 ## Trust boundaries
 
