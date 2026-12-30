@@ -1,0 +1,15 @@
+{
+  "name": "codex-bilibili-int",
+  "version": "0.1.0",
+  "description": "A local Bilibili account workbench powered by the user's local Codex CLI quota.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "ask": "node src/index.js ask",
+    "doctor": "node src/index.js doctor"
+  },
+  "license": "MIT"
+}

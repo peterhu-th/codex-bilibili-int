@@ -1,0 +1,9 @@
+node_modules/
+.env
+.DS_Store
+coverage/
+*.log
+.codex-bilibili-int/
+credentials/
+*.sqlite3
+*.db
