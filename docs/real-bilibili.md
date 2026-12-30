@@ -91,8 +91,9 @@ Before enabling this capability, verify all of the following.
 - Pagination and message limits are enforced server-side.
 - The response never contains Cookie headers, QR payloads, or raw platform
   response objects.
-- The local action journal records that a message was read without storing the
-  credential.
+- If read auditing is enabled, the local journal records that a message was read
+  without storing the credential. The smoke routes do not call Bilibili's
+  `update_ack` endpoint or mark the conversation as read.
 
 ## Comment and reply writes
 
