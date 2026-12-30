@@ -57,6 +57,22 @@ explicit read scope and expose only the normalized fields needed by the UI.
 Do not put full message bodies into Codex prompts by default. Prefer a selected
 conversation, a bounded page size, and a redacted sender profile.
 
+The local workbench exposes bounded read routes when the HTTP adapter provides
+the private-message methods. Use a direct-user session explicitly during a smoke
+test.
+
+```bash
+curl -G -sS http://127.0.0.1:3088/api/messages/sessions \
+  --data-urlencode 'sessionType=1' --data-urlencode 'size=20'
+curl -G -sS http://127.0.0.1:3088/api/messages/123456 \
+  --data-urlencode 'sessionType=1' --data-urlencode 'size=20'
+```
+
+The adapter maps the second call to Bilibili's session-message read API with
+`talker_id=123456`, `session_type=1`, and a bounded `size`. A session-list
+response can be used to choose a `talker_id`; it must not be copied into a
+write target automatically.
+
 Before enabling this capability, verify all of the following.
 
 - The endpoint uses the logged-in account Cookie and does not accept a Cookie
