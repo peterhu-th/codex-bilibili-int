@@ -257,7 +257,7 @@ export class BilibiliHttpAdapter extends BilibiliAdapter {
 
   async sendPrivateMessage({ target, content, metadata = {} } = {}) {
     const receiverId = metadata.receiverId ?? parseTargetId(target, 'uid') ?? target
-    const senderUid = metadata.senderUid ?? cookieValue(this.cookie, 'DedeUserID') ?? (await this.getAccountProfile()).uid
+    const senderUid = metadata.senderUid || cookieValue(this.cookie, 'DedeUserID') || (await this.getAccountProfile()).uid
     if (!senderUid) throw new Error('Bilibili private message requires senderUid or a signed-in account')
     const msgType = metadata.msgType ?? 1
     const devId = metadata.devId ?? this.deviceId
