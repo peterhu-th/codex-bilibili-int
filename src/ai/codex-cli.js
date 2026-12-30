@@ -21,6 +21,18 @@ export async function runCodex(prompt, options = {}) {
   const model = options.model ?? process.env.CODEX_MODEL
   const tempRoot = await mkdtemp(join(tmpdir(), 'codex-bilibili-int-'))
   const outputFile = join(tempRoot, 'last-message.txt')
+  const childEnv = { ...process.env }
+  // Keep this integration on the local Codex login and quota path. A caller
+  // may have unrelated provider keys in its shell, so do not pass common API
+  // credentials or base URLs into the Codex child process.
+  for (const key of [
+    'OPENAI_API_KEY',
+    'OPENAI_BASE_URL',
+    'DEEPSEEK_API_KEY',
+    'DEEPSEEK_BASE_URL',
+    'ANTHROPIC_API_KEY',
+    'CODEX_API_KEY',
+  ]) delete childEnv[key]
   const args = [
     'exec',
     '--ephemeral',
@@ -41,7 +53,7 @@ export async function runCodex(prompt, options = {}) {
     const result = await new Promise((resolve, reject) => {
       const child = spawn(bin, args, {
         cwd,
-        env: { ...process.env },
+        env: childEnv,
         stdio: ['pipe', 'pipe', 'pipe'],
       })
       const timer = setTimeout(() => {
