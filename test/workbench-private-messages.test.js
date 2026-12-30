@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { startWorkbench } from '../src/workbench/server.js'
 
-async function withServer(adapter, callback) {
-  const app = await startWorkbench({ adapter, port: 0 })
+async function withServer(adapter, callback, options = {}) {
+  const app = await startWorkbench({ adapter, privateMessagesEnabled: true, port: 0, ...options })
   try { return await callback(app.url) } finally { await new Promise((resolve) => app.server.close(resolve)) }
 }
 
@@ -27,7 +27,7 @@ test('private-message reads use configured adapter credentials and never echo re
     assert.equal(sessions.status, 200)
     const sessionsBody = await sessions.text()
     assert.doesNotMatch(sessionsBody, /attacker-secret/)
-    assert.deepEqual(calls[0], { method: 'sessions', options: { sessionType: '1', size: '10' } })
+    assert.deepEqual(calls[0], { method: 'sessions', options: { sessionType: '1', size: 10 } })
 
     const messages = await fetch(`${base}/api/messages/7?sessionType=1&size=10&beginSeqno=3`, {
       headers: { cookie: 'SESSDATA=attacker-secret' },
@@ -38,12 +38,20 @@ test('private-message reads use configured adapter credentials and never echo re
     assert.deepEqual(calls[1], {
       method: 'messages',
       talkerId: '7',
-      options: { sessionType: '1', size: '10', beginSeqno: '3', endSeqno: undefined },
+      options: { sessionType: '1', size: 10, beginSeqno: '3', endSeqno: undefined },
     })
   })
 })
 
-test('private-message routes fail closed when the adapter does not implement them', async () => {
+test('private-message routes stay disabled by default', async () => {
+  await withServer({}, async (base) => {
+    const sessions = await fetch(`${base}/api/messages/sessions`)
+    assert.equal(sessions.status, 403)
+    assert.equal((await sessions.json()).error, 'private_messages_disabled')
+  }, { privateMessagesEnabled: false })
+})
+
+test('private-message routes fail closed when enabled adapter does not implement them', async () => {
   await withServer({}, async (base) => {
     const sessions = await fetch(`${base}/api/messages/sessions`)
     assert.equal(sessions.status, 501)
