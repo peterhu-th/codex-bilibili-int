@@ -1,12 +1,14 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 
 const WRITE_METHODS = Object.freeze({
+  'comments.post': 'postComment',
   'comments.reply': 'replyComment',
   'dm.send': 'sendPrivateMessage',
   'danmaku.send': 'sendDanmaku',
 })
 
 const DEFAULT_RATE_LIMITS = Object.freeze({
+  'comments.post': { max: 3, windowMs: 60_000 },
   'comments.reply': { max: 3, windowMs: 60_000 },
   'dm.send': { max: 2, windowMs: 60_000 },
   'danmaku.send': { max: 1, windowMs: 10_000 },

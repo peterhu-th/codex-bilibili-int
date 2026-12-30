@@ -31,4 +31,12 @@ export const demoFixtures = {
     ],
   },
   history: [],
+  privateSessions: [
+    { talkerId: '2001', sessionType: 1, unreadCount: 1, lastMessage: '你好，欢迎交流。', updatedAt: '2026-01-03T02:00:00.000Z' },
+  ],
+  privateMessages: {
+    '2001': [
+      { msgKey: 'demo-msg-1', seqno: '1', senderUid: '2001', receiverId: 'demo-user', msgType: 1, content: '你好，欢迎交流。', timestamp: '2026-01-03T02:00:00.000Z', status: 0 },
+    ],
+  },
 }

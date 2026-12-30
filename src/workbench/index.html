@@ -35,6 +35,7 @@
   <nav id="tabs">
     <button data-tab="account" class="active">账号</button>
     <button data-tab="interact">互动</button>
+    <button data-tab="messages">私信</button>
     <button data-tab="drafts">创作草稿</button>
     <button data-tab="memory">成长记忆</button>
     <button data-tab="diagnostics">运行诊断</button>
@@ -57,6 +58,14 @@
     <h2>互动</h2>
     <form id="search-form"><input id="query" placeholder="搜索视频关键词" autocomplete="off" /><button type="submit">搜索</button></form>
     <div id="results"><p class="muted">输入关键词开始搜索。</p></div>
+  </section>
+
+  <section class="panel" data-panel="messages">
+    <h2>私信</h2>
+    <p class="muted">读取不会自动标记已读。选择会话后可查看最近消息，发送仍需经过预览、确认和白名单。</p>
+    <div class="row"><button id="messages-refresh">刷新会话</button><input id="talker-id" placeholder="输入对方 UID" autocomplete="off" /><button id="messages-open" class="secondary">读取消息</button></div>
+    <div id="message-sessions"></div>
+    <pre id="message-list">请选择会话。</pre>
   </section>
 
   <section class="panel" data-panel="drafts">
@@ -103,6 +112,7 @@
       $$('[data-tab]').forEach((button) => button.classList.toggle('active', button.dataset.tab === name))
       $$('[data-panel]').forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === name))
       if (name === 'account') loadProfile()
+      if (name === 'messages') loadMessageSessions()
       if (name === 'drafts') loadDrafts()
       if (name === 'memory') loadMemories()
       if (name === 'diagnostics') loadDiagnostics()
@@ -133,14 +143,24 @@
       for (const video of data.items ?? []) {
         const card = renderCard(results, safe(video.title), `${safe(video.bvid)} · ${safe(video.author?.name)}`)
         const inspect = document.createElement('button'); inspect.textContent = '查看字幕和评论'; inspect.addEventListener('click', async () => {
-          const [subtitle, comments] = await Promise.all([api('/api/videos/' + encodeURIComponent(video.bvid) + '/subtitle'), api('/api/videos/' + encodeURIComponent(video.bvid) + '/comments')])
+          const [detail, subtitle, comments] = await Promise.all([api('/api/videos/' + encodeURIComponent(video.bvid)), api('/api/videos/' + encodeURIComponent(video.bvid) + '/subtitle'), api('/api/videos/' + encodeURIComponent(video.bvid) + '/comments')])
           const pre = document.createElement('pre'); pre.textContent = JSON.stringify({ subtitle, comments }, null, 2); card.appendChild(pre)
+          const topForm = document.createElement('form'); topForm.innerHTML = '<textarea placeholder="发布视频评论"></textarea><button>生成发布预览</button>'
+          const topInput = topForm.querySelector('textarea'); topForm.addEventListener('submit', async (submitEvent) => {
+            submitEvent.preventDefault()
+            try {
+              const preview = await api('/api/actions/preview', jsonOptions({ scope: 'comments.post', target: 'bvid:' + video.bvid, content: topInput.value, metadata: { bvid: video.bvid, oid: detail.aid, type: 1 } }))
+              const confirm = document.createElement('button'); confirm.type = 'button'; confirm.textContent = '确认并执行'; confirm.className = 'secondary'
+              confirm.addEventListener('click', async () => { await api('/api/actions/' + encodeURIComponent(preview.previewId) + '/confirm', jsonOptions({ confirmationToken: preview.confirmationToken })); const result = await api('/api/actions/' + encodeURIComponent(preview.previewId) + '/execute', { method: 'POST' }); confirm.textContent = result.status })
+              topForm.appendChild(confirm)
+            } catch (error) { topInput.value = error.message }
+          }); card.appendChild(topForm)
           for (const comment of comments.items ?? []) {
             const form = document.createElement('form'); form.innerHTML = '<input placeholder="回复这条评论" /><button>生成预览</button>'
             const input = form.querySelector('input'); form.addEventListener('submit', async (submitEvent) => {
               submitEvent.preventDefault()
               try {
-                const preview = await api('/api/actions/preview', jsonOptions({ scope: 'comments.reply', target: 'rpid:' + comment.rpid, content: input.value, metadata: { bvid: video.bvid, rpid: comment.rpid } }))
+                const preview = await api('/api/actions/preview', jsonOptions({ scope: 'comments.reply', target: 'rpid:' + comment.rpid, content: input.value, metadata: { bvid: video.bvid, oid: detail.aid, rpid: comment.rpid, root: comment.root ?? comment.rpid, parent: comment.parent ?? comment.rpid, type: 1 } }))
                 const confirm = document.createElement('button'); confirm.textContent = '确认并执行'; confirm.className = 'secondary'
                 confirm.addEventListener('click', async () => {
                   await api('/api/actions/' + encodeURIComponent(preview.previewId) + '/confirm', jsonOptions({ confirmationToken: preview.confirmationToken }))
@@ -157,6 +177,23 @@
       if (!data.items?.length) results.textContent = '没有找到结果。'
     }
     $('#search-form').addEventListener('submit', (event) => searchVideos(event).catch((error) => { $('#results').textContent = error.message }))
+
+    async function loadMessageSessions() {
+      try {
+        const data = await api('/api/messages/sessions'); const list = $('#message-sessions'); list.replaceChildren()
+        for (const item of data.items ?? []) {
+          const button = document.createElement('button'); button.className = 'secondary'; button.textContent = `${safe(item.talkerId)} · ${safe(item.lastMessage)}${item.unreadCount ? ` · 未读 ${item.unreadCount}` : ''}`
+          button.addEventListener('click', () => { $('#talker-id').value = item.talkerId; loadMessages(item.talkerId) }); list.appendChild(button)
+        }
+        if (!data.items?.length) list.textContent = '没有可显示的私信会话。'
+      } catch (error) { $('#message-sessions').textContent = error.message }
+    }
+    async function loadMessages(talkerId = $('#talker-id').value.trim()) {
+      if (!talkerId) return
+      try { const data = await api('/api/messages/' + encodeURIComponent(talkerId)); $('#message-list').textContent = JSON.stringify(data, null, 2) } catch (error) { $('#message-list').textContent = error.message }
+    }
+    $('#messages-refresh').addEventListener('click', () => loadMessageSessions())
+    $('#messages-open').addEventListener('click', () => loadMessages())
 
     async function loadDrafts() { const data = await api('/api/drafts'); const list = $('#draft-list'); list.replaceChildren(); for (const item of data.items ?? []) renderCard(list, item.kind, `${item.status} · ${item.targetId}`, [Object.assign(document.createElement('span'), { textContent: item.content })]) }
     $('#draft-form').addEventListener('submit', async (event) => { event.preventDefault(); try { await api('/api/drafts', jsonOptions({ kind: $('#draft-kind').value, content: $('#draft-content').value, targetId: $('#draft-target').value })); $('#draft-content').value = ''; await loadDrafts() } catch (error) { alert(error.message) } })

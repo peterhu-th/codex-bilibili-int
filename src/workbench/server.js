@@ -49,6 +49,11 @@ function bvidFrom(pathname, suffix) {
   return value && /^[A-Za-z0-9_-]+$/.test(value) ? decodeURIComponent(value) : null
 }
 
+function commentReplyPath(pathname) {
+  const match = pathname.match(/^\/api\/videos\/([A-Za-z0-9_-]+)\/comments\/([0-9]+)\/replies$/)
+  return match ? { bvid: decodeURIComponent(match[1]), rpid: match[2] } : null
+}
+
 function idFrom(pathname, prefix) {
   if (!pathname.startsWith(prefix)) return null
   const value = pathname.slice(prefix.length).split('/')[0]
@@ -72,7 +77,7 @@ async function tryUpdateLedger(store, id, values) {
   try { await updateLedger(store, id, values) } catch { /* preserve the primary action error */ }
 }
 
-export function createWorkbenchServer({ adapter, writeGate = null, store = null, qrLogin = null, credentialFile = '' }) {
+export function createWorkbenchServer({ adapter, writeGate = null, store = null, qrLogin = null, credentialFile = '', privateMessagesEnabled = false }) {
   if (!adapter) throw new TypeError('adapter is required')
   return createServer(async (req, res) => {
     try {
@@ -88,6 +93,7 @@ export function createWorkbenchServer({ adapter, writeGate = null, store = null,
           writeActions: writeGate ? 'preview-confirm-execute' : 'disabled',
           store: Boolean(store),
           qrLogin: Boolean(qrLogin),
+          privateMessages: Boolean(privateMessagesEnabled),
         })
       }
 
@@ -176,6 +182,27 @@ export function createWorkbenchServer({ adapter, writeGate = null, store = null,
       }
       if (url.pathname === '/api/account/profile') return sendJson(res, 200, await adapter.getAccountProfile())
       if (url.pathname === '/api/history') return sendJson(res, 200, await adapter.getInteractionHistory({ limit: url.searchParams.get('limit') }))
+      if (url.pathname === '/api/messages/sessions') {
+        if (!privateMessagesEnabled) return sendJson(res, 403, { error: 'private_messages_disabled' })
+        if (typeof adapter.getPrivateSessions !== 'function') return sendJson(res, 501, { error: 'private_messages_unavailable' })
+        return sendJson(res, 200, await adapter.getPrivateSessions({
+          sessionType: url.searchParams.get('sessionType') ?? 4,
+          size: Math.min(100, Math.max(1, Number(url.searchParams.get('size') ?? 50))),
+        }))
+      }
+      const messagesMatch = url.pathname.match(/^\/api\/messages\/([^/]+)$/)
+      if (messagesMatch) {
+        if (!privateMessagesEnabled) return sendJson(res, 403, { error: 'private_messages_disabled' })
+        if (typeof adapter.getPrivateMessages !== 'function') return sendJson(res, 501, { error: 'private_messages_unavailable' })
+        const talkerId = decodeURIComponent(messagesMatch[1])
+        if (!/^\d+$/.test(talkerId)) return sendJson(res, 400, { error: 'invalid_talker_id' })
+        return sendJson(res, 200, await adapter.getPrivateMessages(talkerId, {
+          sessionType: url.searchParams.get('sessionType') ?? 1,
+          size: Math.min(200, Math.max(1, Number(url.searchParams.get('size') ?? 50))),
+          beginSeqno: url.searchParams.get('beginSeqno') ?? undefined,
+          endSeqno: url.searchParams.get('endSeqno') ?? undefined,
+        }))
+      }
       if (url.pathname === '/api/videos/search') {
         return sendJson(res, 200, await adapter.searchVideos({
           query: url.searchParams.get('q') ?? '', page: url.searchParams.get('page') ?? 1,
@@ -184,6 +211,11 @@ export function createWorkbenchServer({ adapter, writeGate = null, store = null,
       }
       const subtitleBvid = bvidFrom(url.pathname, '/subtitle')
       if (subtitleBvid) return sendJson(res, 200, await adapter.getSubtitle(subtitleBvid))
+      const commentReply = commentReplyPath(url.pathname)
+      if (commentReply) {
+        if (typeof adapter.getCommentReplies !== "function") return sendJson(res, 501, { error: "comment_replies_unavailable" })
+        return sendJson(res, 200, await adapter.getCommentReplies(commentReply.bvid, commentReply.rpid, { page: url.searchParams.get("page") ?? 1, pageSize: url.searchParams.get("pageSize") ?? 20 }))
+      }
       const commentsBvid = bvidFrom(url.pathname, '/comments')
       if (commentsBvid) {
         return sendJson(res, 200, await adapter.getComments(commentsBvid, {

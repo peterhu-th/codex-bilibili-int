@@ -3,11 +3,13 @@ const READ_SCOPES = new Set([
   'video.detail',
   'video.subtitle',
   'video.comments.read',
+  'private.messages.read',
   'account.profile.read',
   'interaction.history.read',
 ])
 
 const WRITE_SCOPES = new Set([
+  'comments.post',
   'comments.reply',
   'dm.send',
   'danmaku.send',

@@ -46,6 +46,7 @@ const app = await startWorkbench({
   writeGate,
   qrLogin,
   credentialFile,
+  privateMessagesEnabled: process.env.BILIBILI_PRIVATE_READ_ENABLED === 'true',
   host: process.env.WORKBENCH_HOST ?? '127.0.0.1',
   port: Number(process.env.WORKBENCH_PORT ?? 3088),
 })
