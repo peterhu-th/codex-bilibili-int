@@ -170,11 +170,8 @@ export class BilibiliHttpAdapter extends BilibiliAdapter {
     const page = Math.max(1, Number(input.page ?? 1))
     const pageSize = Math.min(20, Math.max(1, Number(input.pageSize ?? 20)))
     const data = await this.request('/x/v2/reply', { type: 1, oid: video.aid, sort: 2, pn: page, ps: pageSize })
-    const items = (data.replies ?? []).map((comment) => ({
-      rpid: String(comment.rpid), user: { mid: String(comment.mid), name: comment.member?.uname ?? '' },
-      text: comment.content?.message ?? '', createdAt: comment.ctime ? new Date(comment.ctime * 1000).toISOString() : null,
-    }))
-    return { items, total: Number(data.page?.count ?? items.length), page, pageSize, bvid }
+    const items = (data.replies ?? []).map(normalizeComment)
+    return { items, total: Number(data.page?.count ?? items.length), page, pageSize, bvid, oid: video.aid }
   }
 
   async getCommentReplies(bvid, rpid, input = {}) {
@@ -185,7 +182,7 @@ export class BilibiliHttpAdapter extends BilibiliAdapter {
       type: 1, oid: video.aid, root: rpid, pn: page, ps: pageSize,
     })
     const items = (data.replies ?? []).map(normalizeComment)
-    return { items, total: Number(data.page?.count ?? items.length), page, pageSize, bvid, rpid: String(rpid) }
+    return { items, total: Number(data.page?.count ?? items.length), page, pageSize, bvid, oid: video.aid, rpid: String(rpid) }
   }
 
   async getPrivateSessions(input = {}) {
