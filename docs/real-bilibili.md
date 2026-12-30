@@ -57,6 +57,17 @@ explicit read scope and expose only the normalized fields needed by the UI.
 Do not put full message bodies into Codex prompts by default. Prefer a selected
 conversation, a bounded page size, and a redacted sender profile.
 
+The local workbench keeps private-message reads disabled by default. Enable the
+explicit read flag only for a bounded smoke test, and turn it off again after the
+check.
+
+```bash
+BILIBILI_PRIVATE_READ_ENABLED=true \
+BILIBILI_MODE=http \
+BILIBILI_CREDENTIAL_FILE="$HOME/.codex-bilibili-int/bilibili-credentials.json" \
+npm run workbench
+```
+
 The local workbench exposes bounded read routes when the HTTP adapter provides
 the private-message methods. Use a direct-user session explicitly during a smoke
 test.
