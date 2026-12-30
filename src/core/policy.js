@@ -11,9 +11,6 @@ const WRITE_SCOPES = new Set([
   'comments.reply',
   'dm.send',
   'danmaku.send',
-  'video.like',
-  'video.favorite',
-  'video.publish',
 ])
 
 export function evaluateAction({ scope, dryRun = true, confirmed = false, allowlist = [] } = {}) {

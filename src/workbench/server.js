@@ -68,6 +68,10 @@ async function updateLedger(store, id, values) {
   if (store && id) await store.updateAction(id, values)
 }
 
+async function tryUpdateLedger(store, id, values) {
+  try { await updateLedger(store, id, values) } catch { /* preserve the primary action error */ }
+}
+
 export function createWorkbenchServer({ adapter, writeGate = null, store = null, qrLogin = null, credentialFile = '' }) {
   if (!adapter) throw new TypeError('adapter is required')
   return createServer(async (req, res) => {
@@ -130,10 +134,10 @@ export function createWorkbenchServer({ adapter, writeGate = null, store = null,
         if (actionMatch[2] === 'execute') {
           try {
             const result = await writeGate.execute({ previewId })
-            await updateLedger(store, previewId, { status: result.status === 'simulated' ? 'simulated' : 'verified', receipt: result.receipt })
+            await tryUpdateLedger(store, previewId, { status: result.status === 'simulated' ? 'simulated' : 'verified', receipt: result.receipt })
             return sendJson(res, 200, result)
           } catch (error) {
-            await updateLedger(store, previewId, { status: error.code === 'receipt_unverified' ? 'ambiguous' : 'failed', error: error.message, receipt: error.details?.receipt })
+            await tryUpdateLedger(store, previewId, { status: error.code === 'receipt_unverified' ? 'ambiguous' : 'failed', error: error.message, receipt: error.details?.receipt })
             throw error
           }
         }
