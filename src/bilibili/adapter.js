@@ -122,7 +122,8 @@ export class BilibiliHttpAdapter extends BilibiliAdapter {
     const video = await this.getVideo(bvid)
     const first = video.subtitle?.list?.[0]
     if (!first?.subtitle_url) return { bvid, language: null, text: '' }
-    const subtitleResponse = await this.fetchImpl(new URL(first.subtitle_url), { headers: { accept: 'application/json' } })
+    const subtitleUrl = first.subtitle_url.startsWith('//') ? `https:${first.subtitle_url}` : first.subtitle_url
+    const subtitleResponse = await this.fetchImpl(new URL(subtitleUrl), { headers: { accept: 'application/json' } })
     if (!subtitleResponse.ok) throw new Error(`Bilibili subtitle HTTP ${subtitleResponse.status}`)
     const payload = await subtitleResponse.json()
     return { bvid, language: first.lan_doc ?? first.lan ?? null, text: (payload.body ?? []).map((item) => item.content).join('\n') }
