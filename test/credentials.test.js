@@ -24,6 +24,18 @@ test('credentials are saved with a redacted inspection shape', async () => {
   }
 })
 
+test('missing credentials are initialized outside the repository', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'codex-bili-missing-'))
+  try {
+    const file = join(dir, 'nested', 'credentials.json')
+    const loaded = await loadBilibiliCredentials(file)
+    assert.deepEqual(loaded, { cookie: '', sessdata: '', biliJct: '', dedeuserid: '', buvid3: '' })
+    assert.match(await readFile(file, 'utf8'), /"cookie": ""/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('QR login start and poll map platform states without logging secrets', async () => {
   const calls = []
   const qr = new BilibiliQrLogin({

@@ -2,7 +2,14 @@ import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 export async function loadBilibiliCredentials(file) {
-  const value = JSON.parse(await readFile(file, 'utf8'))
+  let value
+  try {
+    value = JSON.parse(await readFile(file, 'utf8'))
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+    await saveBilibiliCredentials(file, {})
+    value = {}
+  }
   return {
     cookie: String(value.cookie ?? value.Cookie ?? '').trim(),
     sessdata: String(value.sessdata ?? value.SESSDATA ?? '').trim(),
